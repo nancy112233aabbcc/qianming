@@ -1,0 +1,1158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>电子签名收集 - 微信小程序版</title>
+    <style>
+        :root {
+            --primary: #4A90D9;
+            --primary-dark: #357ABD;
+            --danger: #E74C3C;
+            --danger-dark: #C0392B;
+            --bg: #F5F6FA;
+            --card-bg: #FFFFFF;
+            --text: #2C3E50;
+            --text-light: #7F8C8D;
+            --border: #E0E4EC;
+            --shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+            --radius: 16px;
+            --radius-sm: 10px;
+            --transition: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-user-select: none;
+            user-select: none;
+            overflow-x: hidden;
+        }
+
+        .navbar {
+            background: #FFFFFF;
+            padding: 0 20px;
+            height: 52px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+        .navbar-title {
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--text);
+            letter-spacing: 0.5px;
+        }
+        .navbar-btn {
+            font-size: 15px;
+            color: var(--primary);
+            font-weight: 600;
+            background: none;
+            border: none;
+            padding: 8px 14px;
+            border-radius: 20px;
+            cursor: pointer;
+            transition: var(--transition);
+            letter-spacing: 0.3px;
+        }
+        .navbar-btn:active {
+            background: rgba(74, 144, 217, 0.1);
+            transform: scale(0.95);
+        }
+        .navbar-back {
+            font-size: 15px;
+            color: var(--primary);
+            font-weight: 600;
+            background: none;
+            border: none;
+            padding: 8px 6px 8px 0;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            transition: var(--transition);
+        }
+        .navbar-back:active {
+            opacity: 0.6;
+            transform: scale(0.95);
+        }
+        .navbar-back-arrow {
+            font-size: 20px;
+            line-height: 1;
+        }
+
+        .page {
+            display: none;
+            padding: 16px;
+            animation: fadeSlideIn 0.3s ease;
+        }
+        .page.active {
+            display: block;
+        }
+        @keyframes fadeSlideIn {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes popIn {
+            from { opacity: 0; transform: scale(0.85); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: var(--radius);
+            padding: 20px;
+            box-shadow: var(--shadow);
+            margin-bottom: 16px;
+            transition: var(--transition);
+        }
+        .card-label {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-light);
+            margin-bottom: 10px;
+            letter-spacing: 0.4px;
+            text-transform: uppercase;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .card-label::before {
+            content: '';
+            display: inline-block;
+            width: 4px;
+            height: 16px;
+            background: var(--primary);
+            border-radius: 2px;
+        }
+
+        .canvas-wrapper {
+            position: relative;
+            background: #FFFFFF; /* 画布容器背景设为白色 */
+            border: 2px dashed var(--border);
+            border-radius: var(--radius-sm);
+            overflow: hidden;
+            transition: var(--transition);
+            touch-action: none;
+            -webkit-touch-callout: none;
+        }
+        .canvas-wrapper.drawing {
+            border-color: var(--primary);
+            border-style: solid;
+            box-shadow: 0 0 0 4px rgba(74, 144, 217, 0.06);
+        }
+        .canvas-wrapper canvas {
+            display: block;
+            width: 100%;
+            cursor: crosshair;
+            touch-action: none;
+            background: #FFFFFF; /* Canvas 元素背景白色，确保导出图片背景为白 */
+        }
+        .canvas-hint {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            color: #C0C7D0;
+            font-size: 16px;
+            font-weight: 500;
+            letter-spacing: 2px;
+            transition: opacity 0.3s ease;
+            white-space: nowrap;
+        }
+        .canvas-hint.hidden {
+            opacity: 0;
+        }
+
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 16px;
+            align-items: center;
+            justify-content: center; /* 居中显示，因为去掉了颜色选择器 */
+        }
+        .toolbar-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: #F8F9FB;
+            padding: 6px 10px;
+            border-radius: 24px;
+            border: 1px solid var(--border);
+        }
+        .toolbar-label {
+            font-size: 12px;
+            color: var(--text-light);
+            font-weight: 600;
+            white-space: nowrap;
+            letter-spacing: 0.3px;
+        }
+        .size-btn {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            background: #E8ECF2;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: var(--transition);
+            position: relative;
+        }
+        .size-btn:active {
+            transform: scale(0.9);
+        }
+        .size-btn.active {
+            border-color: var(--primary);
+            background: #fff;
+            box-shadow: 0 0 0 3px rgba(74, 144, 217, 0.15);
+        }
+        .size-dot {
+            border-radius: 50%;
+            background: #000000; /* 笔触预览点改为黑色 */
+            transition: var(--transition);
+        }
+
+        /* 移除颜色按钮相关样式 */
+        .action-row {
+            display: flex;
+            gap: 12px;
+            margin-top: 18px;
+            flex-wrap: wrap;
+        }
+        .btn {
+            flex: 1;
+            min-width: 80px;
+            padding: 13px 18px;
+            border-radius: 26px;
+            font-size: 15px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            cursor: pointer;
+            border: none;
+            transition: var(--transition);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            white-space: nowrap;
+        }
+        .btn:active {
+            transform: scale(0.94);
+            transition: 0.1s;
+        }
+        .btn-outline {
+            background: #fff;
+            color: var(--text);
+            border: 2px solid var(--border);
+        }
+        .btn-outline:active {
+            background: #F5F6FA;
+            border-color: #C0C7D0;
+        }
+        .btn-danger {
+            background: #fff;
+            color: var(--danger);
+            border: 2px solid #FADBD8;
+        }
+        .btn-danger:active {
+            background: #FDEDEC;
+        }
+        .btn-primary {
+            background: var(--primary);
+            color: #fff;
+            border: 2px solid var(--primary);
+            box-shadow: 0 4px 14px rgba(74, 144, 217, 0.3);
+            font-weight: 700;
+        }
+        .btn-primary:active {
+            background: var(--primary-dark);
+            border-color: var(--primary-dark);
+            box-shadow: 0 2px 8px rgba(74, 144, 217, 0.35);
+        }
+        .btn-primary:disabled {
+            background: #B0C8E0;
+            border-color: #B0C8E0;
+            box-shadow: none;
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+        .btn-sm {
+            padding: 8px 16px;
+            font-size: 13px;
+            border-radius: 20px;
+            flex: 0 0 auto;
+            min-width: auto;
+        }
+
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.55);
+            z-index: 200;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: fadeIn 0.2s ease;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .modal-dialog {
+            background: #fff;
+            border-radius: var(--radius);
+            padding: 24px 20px 20px;
+            width: 88vw;
+            max-width: 400px;
+            animation: popIn 0.3s ease;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
+            text-align: center;
+        }
+        .modal-title {
+            font-size: 18px;
+            font-weight: 700;
+            margin-bottom: 6px;
+            color: var(--text);
+        }
+        .modal-subtitle {
+            font-size: 13px;
+            color: var(--text-light);
+            margin-bottom: 16px;
+        }
+        .modal-preview-img {
+            width: 100%;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: #fff;
+            margin-bottom: 16px;
+            image-rendering: auto;
+        }
+        .modal-actions {
+            display: flex;
+            gap: 10px;
+        }
+        .modal-actions .btn {
+            flex: 1;
+        }
+
+        .list-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .list-count {
+            font-size: 14px;
+            color: var(--text-light);
+            font-weight: 500;
+        }
+        .list-count strong {
+            color: var(--primary);
+            font-size: 18px;
+        }
+        .signature-item {
+            background: #fff;
+            border-radius: var(--radius);
+            padding: 16px;
+            margin-bottom: 12px;
+            box-shadow: var(--shadow);
+            display: flex;
+            gap: 14px;
+            align-items: center;
+            transition: var(--transition);
+            cursor: pointer;
+            border: 2px solid transparent;
+            position: relative;
+            overflow: hidden;
+        }
+        .signature-item:active {
+            transform: scale(0.98);
+            border-color: var(--border);
+            background: #FAFBFC;
+        }
+        .signature-thumb {
+            width: 100px;
+            height: 55px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            flex-shrink: 0;
+            background: #fff;
+            object-fit: contain;
+            image-rendering: auto;
+        }
+        .signature-info {
+            flex: 1;
+            min-width: 0;
+        }
+        .signature-date {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text);
+            margin-bottom: 4px;
+        }
+        .signature-time {
+            font-size: 12px;
+            color: var(--text-light);
+        }
+        .signature-delete {
+            flex-shrink: 0;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border: none;
+            background: #FDEDEC;
+            color: var(--danger);
+            font-size: 16px;
+            cursor: pointer;
+            transition: var(--transition);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .signature-delete:active {
+            background: #F5B7B1;
+            color: #fff;
+            transform: scale(0.88);
+        }
+        .empty-state {
+            text-align: center;
+            padding: 50px 20px;
+            color: var(--text-light);
+        }
+        .empty-state-icon {
+            font-size: 64px;
+            margin-bottom: 16px;
+            opacity: 0.5;
+        }
+        .empty-state-text {
+            font-size: 15px;
+            font-weight: 500;
+        }
+        .empty-state-sub {
+            font-size: 13px;
+            margin-top: 6px;
+            opacity: 0.7;
+        }
+
+        .toast {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #2C3E50;
+            color: #fff;
+            padding: 12px 24px;
+            border-radius: 24px;
+            font-size: 14px;
+            font-weight: 600;
+            z-index: 999;
+            pointer-events: none;
+            opacity: 0;
+            transition: all 0.35s ease;
+            letter-spacing: 0.3px;
+            box-shadow: 0 8px 28px rgba(44, 62, 80, 0.35);
+        }
+        .toast.show {
+            opacity: 1;
+            top: 28px;
+        }
+        .toast.success {
+            background: #27AE60;
+        }
+        .toast.error {
+            background: #E74C3C;
+        }
+
+        @media (max-width: 380px) {
+            .toolbar {
+                gap: 8px;
+            }
+            .toolbar-group {
+                padding: 4px 7px;
+                gap: 5px;
+            }
+            .btn {
+                padding: 11px 14px;
+                font-size: 14px;
+            }
+            .action-row {
+                gap: 8px;
+            }
+            .signature-thumb {
+                width: 75px;
+                height: 42px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ==================== 导航栏 ==================== -->
+    <nav class="navbar" id="navbar">
+        <span id="navLeft"></span>
+        <span class="navbar-title" id="navTitle">电子签名</span>
+        <button class="navbar-btn" id="navRight" onclick="goToList()">📋 记录</button>
+    </nav>
+
+    <!-- ==================== Toast ==================== -->
+    <div class="toast" id="toast"></div>
+
+    <!-- ==================== 签名页 ==================== -->
+    <div class="page active" id="page-signature">
+        <div class="card">
+            <div class="card-label">✍️ 手写签名区（黑色签字笔）</div>
+            <div class="canvas-wrapper" id="canvasWrapper">
+                <canvas id="signatureCanvas"></canvas>
+                <div class="canvas-hint" id="canvasHint">请在此处签名</div>
+            </div>
+            <!-- 工具栏：仅保留笔触大小选择 -->
+            <div class="toolbar">
+                <div class="toolbar-group">
+                    <span class="toolbar-label">笔触粗细</span>
+                    <button class="size-btn" data-size="2" onclick="setPenSize(2, this)">
+                        <span class="size-dot" style="width:6px;height:6px;"></span>
+                    </button>
+                    <button class="size-btn active" data-size="4" onclick="setPenSize(4, this)">
+                        <span class="size-dot" style="width:10px;height:10px;"></span>
+                    </button>
+                    <button class="size-btn" data-size="7" onclick="setPenSize(7, this)">
+                        <span class="size-dot" style="width:15px;height:15px;"></span>
+                    </button>
+                </div>
+                <!-- 颜色选择器已完全移除，签名固定为黑色 -->
+            </div>
+            <!-- 操作按钮 -->
+            <div class="action-row">
+                <button class="btn btn-outline" onclick="undoStroke()" id="btnUndo">↩ 撤销</button>
+                <button class="btn btn-danger" onclick="clearCanvas()" id="btnClear">🗑 清除</button>
+                <button class="btn btn-primary" onclick="saveSignature()" id="btnSave">✅ 保存签名</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 列表页 ==================== -->
+    <div class="page" id="page-list">
+        <div class="list-header">
+            <span class="list-count">共 <strong id="totalCount">0</strong> 条签名记录</span>
+            <button class="btn btn-outline btn-sm" onclick="exportAllSignatures()">📤 导出全部</button>
+        </div>
+        <div id="signatureList"></div>
+        <div class="empty-state" id="emptyState" style="display:none;">
+            <div class="empty-state-icon">📝</div>
+            <div class="empty-state-text">暂无签名记录</div>
+            <div class="empty-state-sub">返回签名页创建您的第一个电子签名吧</div>
+        </div>
+    </div>
+
+    <!-- ==================== 预览弹窗 ==================== -->
+    <div class="modal-overlay" id="modalOverlay" style="display:none;" onclick="closeModal(event)">
+        <div class="modal-dialog" id="modalDialog" onclick="event.stopPropagation()">
+            <div class="modal-title">签名预览</div>
+            <div class="modal-subtitle">确认保存此签名吗？</div>
+            <img class="modal-preview-img" id="modalPreviewImg" src="" alt="签名预览" />
+            <div class="modal-actions">
+                <button class="btn btn-outline" onclick="closeModal()">重新签名</button>
+                <button class="btn btn-primary" onclick="confirmSave()">确认保存</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== 全局状态 ====================
+        const state = {
+            penSize: 4,
+            penColor: '#000000', // 强制黑色，不可更改
+            isDrawing: false,
+            currentPath: [],
+            allPaths: [],
+            savedSignatures: [],
+            canvasReady: false,
+            canvasWidth: 0,
+            canvasHeight: 0,
+            dpr: 2,
+            pendingSaveDataURL: null,
+        };
+
+        // ==================== DOM引用 ====================
+        const canvas = document.getElementById('signatureCanvas');
+        const ctx = canvas.getContext('2d');
+        const canvasWrapper = document.getElementById('canvasWrapper');
+        const canvasHint = document.getElementById('canvasHint');
+        const toast = document.getElementById('toast');
+        const modalOverlay = document.getElementById('modalOverlay');
+        const modalPreviewImg = document.getElementById('modalPreviewImg');
+        const navTitle = document.getElementById('navTitle');
+        const navLeft = document.getElementById('navLeft');
+        const navRight = document.getElementById('navRight');
+        const btnUndo = document.getElementById('btnUndo');
+        const btnClear = document.getElementById('btnClear');
+        const btnSave = document.getElementById('btnSave');
+
+        let currentPage = 'signature';
+        let toastTimer = null;
+
+        // ==================== 初始化Canvas ====================
+        function initCanvas() {
+            const wrapperWidth = canvasWrapper.clientWidth;
+            const aspectRatio = 2.6;
+            const canvasHeight = Math.round(wrapperWidth / aspectRatio);
+
+            state.dpr = Math.min(window.devicePixelRatio || 2, 3);
+            state.canvasWidth = wrapperWidth;
+            state.canvasHeight = canvasHeight;
+
+            canvas.width = wrapperWidth * state.dpr;
+            canvas.height = canvasHeight * state.dpr;
+            canvas.style.width = wrapperWidth + 'px';
+            canvas.style.height = canvasHeight + 'px';
+
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.scale(state.dpr, state.dpr);
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = state.penColor;
+            ctx.lineWidth = state.penSize;
+
+            // 绘制纯白色背景
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, state.canvasWidth, state.canvasHeight);
+
+            state.canvasReady = true;
+            updateButtons();
+        }
+
+        function redrawAll() {
+            ctx.clearRect(0, 0, state.canvasWidth, state.canvasHeight);
+            // 白色背景
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, state.canvasWidth, state.canvasHeight);
+
+            // 重绘所有已完成的笔画（固定黑色）
+            state.allPaths.forEach(path => {
+                if (path.length < 1) return;
+                ctx.beginPath();
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = path.size || state.penSize;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                if (path.length === 1) {
+                    const p = path[0];
+                    ctx.arc(p.x, p.y, (path.size || state.penSize) / 2, 0, Math.PI * 2);
+                    ctx.fillStyle = '#000000';
+                    ctx.fill();
+                } else {
+                    ctx.moveTo(path[0].x, path[0].y);
+                    for (let i = 1; i < path.length; i++) {
+                        ctx.lineTo(path[i].x, path[i].y);
+                    }
+                    ctx.stroke();
+                }
+            });
+
+            // 绘制当前正在画的笔画（黑色）
+            if (state.currentPath.length > 0) {
+                ctx.beginPath();
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = state.penSize;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                if (state.currentPath.length === 1) {
+                    const p = state.currentPath[0];
+                    ctx.arc(p.x, p.y, state.penSize / 2, 0, Math.PI * 2);
+                    ctx.fillStyle = '#000000';
+                    ctx.fill();
+                } else {
+                    ctx.moveTo(state.currentPath[0].x, state.currentPath[0].y);
+                    for (let i = 1; i < state.currentPath.length; i++) {
+                        ctx.lineTo(state.currentPath[i].x, state.currentPath[i].y);
+                    }
+                    ctx.stroke();
+                }
+            }
+
+            updateButtons();
+        }
+
+        // ==================== 触摸事件处理 ====================
+        function getCanvasPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top,
+            };
+        }
+
+        canvas.addEventListener('touchstart', function(e) {
+            if (!state.canvasReady) return;
+            e.preventDefault();
+            const pos = getCanvasPos(e);
+            state.isDrawing = true;
+            state.currentPath = [{ x: pos.x, y: pos.y, color: '#000000', size: state.penSize }];
+            canvasWrapper.classList.add('drawing');
+            canvasHint.classList.add('hidden');
+
+            ctx.fillStyle = '#000000';
+            ctx.beginPath();
+            ctx.arc(pos.x, pos.y, state.penSize / 2, 0, Math.PI * 2);
+            ctx.fill();
+        }, { passive: false });
+
+        canvas.addEventListener('touchmove', function(e) {
+            if (!state.canvasReady || !state.isDrawing) return;
+            e.preventDefault();
+            const pos = getCanvasPos(e);
+            const lastPoint = state.currentPath[state.currentPath.length - 1];
+            state.currentPath.push({ x: pos.x, y: pos.y, color: '#000000', size: state.penSize });
+
+            ctx.beginPath();
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = state.penSize;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.moveTo(lastPoint.x, lastPoint.y);
+            ctx.lineTo(pos.x, pos.y);
+            ctx.stroke();
+        }, { passive: false });
+
+        canvas.addEventListener('touchend', function(e) {
+            if (!state.canvasReady || !state.isDrawing) return;
+            state.isDrawing = false;
+            canvasWrapper.classList.remove('drawing');
+            if (state.currentPath.length > 0) {
+                state.allPaths.push({
+                    points: [...state.currentPath],
+                    color: '#000000',
+                    size: state.penSize,
+                });
+            }
+            state.currentPath = [];
+            updateButtons();
+        }, { passive: false });
+
+        // 鼠标事件（开发者工具调试用）
+        canvas.addEventListener('mousedown', function(e) {
+            if (!state.canvasReady) return;
+            const pos = getCanvasPos(e);
+            state.isDrawing = true;
+            state.currentPath = [{ x: pos.x, y: pos.y, color: '#000000', size: state.penSize }];
+            canvasWrapper.classList.add('drawing');
+            canvasHint.classList.add('hidden');
+            ctx.fillStyle = '#000000';
+            ctx.beginPath();
+            ctx.arc(pos.x, pos.y, state.penSize / 2, 0, Math.PI * 2);
+            ctx.fill();
+        });
+        canvas.addEventListener('mousemove', function(e) {
+            if (!state.canvasReady || !state.isDrawing) return;
+            const pos = getCanvasPos(e);
+            const lastPoint = state.currentPath[state.currentPath.length - 1];
+            state.currentPath.push({ x: pos.x, y: pos.y, color: '#000000', size: state.penSize });
+            ctx.beginPath();
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = state.penSize;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.moveTo(lastPoint.x, lastPoint.y);
+            ctx.lineTo(pos.x, pos.y);
+            ctx.stroke();
+        });
+        canvas.addEventListener('mouseup', function(e) {
+            if (!state.canvasReady || !state.isDrawing) return;
+            state.isDrawing = false;
+            canvasWrapper.classList.remove('drawing');
+            if (state.currentPath.length > 0) {
+                state.allPaths.push({
+                    points: [...state.currentPath],
+                    color: '#000000',
+                    size: state.penSize,
+                });
+            }
+            state.currentPath = [];
+            updateButtons();
+        });
+        canvas.addEventListener('mouseleave', function(e) {
+            if (state.isDrawing) {
+                state.isDrawing = false;
+                canvasWrapper.classList.remove('drawing');
+                if (state.currentPath.length > 0) {
+                    state.allPaths.push({
+                        points: [...state.currentPath],
+                        color: '#000000',
+                        size: state.penSize,
+                    });
+                }
+                state.currentPath = [];
+                updateButtons();
+            }
+        });
+
+        // ==================== 按钮状态更新 ====================
+        function updateButtons() {
+            const hasContent = state.allPaths.length > 0 || state.currentPath.length > 0;
+            btnUndo.style.opacity = state.allPaths.length > 0 ? '1' : '0.45';
+            btnUndo.style.pointerEvents = state.allPaths.length > 0 ? 'auto' : 'none';
+            btnClear.style.opacity = hasContent ? '1' : '0.45';
+            btnClear.style.pointerEvents = hasContent ? 'auto' : 'none';
+            btnSave.style.opacity = hasContent ? '1' : '0.5';
+            btnSave.style.pointerEvents = hasContent ? 'auto' : 'none';
+            btnSave.disabled = !hasContent;
+
+            if (!hasContent && state.allPaths.length === 0 && state.currentPath.length === 0) {
+                canvasHint.classList.remove('hidden');
+            }
+        }
+
+        // ==================== 工具栏操作（仅笔触大小） ====================
+        function setPenSize(size, btnEl) {
+            state.penSize = size;
+            document.querySelectorAll('.size-btn').forEach(b => b.classList.remove('active'));
+            if (btnEl) btnEl.classList.add('active');
+            ctx.lineWidth = size;
+            const sizeText = size <= 3 ? '细' : size <= 5 ? '中' : '粗';
+            showToast(`笔触大小: ${sizeText} (黑色)`);
+        }
+
+        // 移除 setPenColor 函数
+
+        function undoStroke() {
+            if (state.allPaths.length === 0) {
+                showToast('没有可撤销的操作', 'error');
+                return;
+            }
+            state.allPaths.pop();
+            redrawAll();
+            if (state.allPaths.length === 0 && state.currentPath.length === 0) {
+                canvasHint.classList.remove('hidden');
+            }
+            showToast('已撤销上一步');
+        }
+
+        function clearCanvas() {
+            if (state.allPaths.length === 0 && state.currentPath.length === 0) {
+                showToast('画布已为空', 'error');
+                return;
+            }
+            state.allPaths = [];
+            state.currentPath = [];
+            state.isDrawing = false;
+            redrawAll();
+            canvasHint.classList.remove('hidden');
+            canvasWrapper.classList.remove('drawing');
+            showToast('画布已清除');
+        }
+
+        // ==================== 保存签名 ====================
+        function saveSignature() {
+            if (state.allPaths.length === 0 && state.currentPath.length === 0) {
+                showToast('请先在画布上签名', 'error');
+                return;
+            }
+            if (state.currentPath.length > 0) {
+                state.allPaths.push({
+                    points: [...state.currentPath],
+                    color: '#000000',
+                    size: state.penSize,
+                });
+                state.currentPath = [];
+            }
+            // 导出为白色背景的PNG图片
+            const dataURL = canvas.toDataURL('image/png');
+            state.pendingSaveDataURL = dataURL;
+            modalPreviewImg.src = dataURL;
+            modalOverlay.style.display = 'flex';
+        }
+
+        function confirmSave() {
+            const dataURL = state.pendingSaveDataURL;
+            if (!dataURL) return;
+            const now = new Date();
+            const signatureRecord = {
+                id: 'sig_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
+                dataURL: dataURL,
+                date: now.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' }),
+                time: now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+                timestamp: now.getTime(),
+                penColor: '#000000', // 固定黑色
+                penSize: state.penSize,
+            };
+            loadSignaturesFromStorage();
+            state.savedSignatures.unshift(signatureRecord);
+            saveSignaturesToStorage();
+            state.pendingSaveDataURL = null;
+            modalOverlay.style.display = 'none';
+            // 清除画布
+            state.allPaths = [];
+            state.currentPath = [];
+            redrawAll();
+            canvasHint.classList.remove('hidden');
+            canvasWrapper.classList.remove('drawing');
+            showToast('签名保存成功！🎉', 'success');
+            updateButtons();
+        }
+
+        function closeModal(e) {
+            if (e && e.target !== modalOverlay && !modalOverlay.contains(e.target)) return;
+            if (e && e.target.closest('.btn')) return;
+            modalOverlay.style.display = 'none';
+            state.pendingSaveDataURL = null;
+        }
+
+        // ==================== 存储管理 ====================
+        function loadSignaturesFromStorage() {
+            try {
+                const data = localStorage.getItem('wx_signature_collection_black');
+                if (data) {
+                    state.savedSignatures = JSON.parse(data);
+                } else {
+                    state.savedSignatures = [];
+                }
+            } catch (e) {
+                state.savedSignatures = [];
+            }
+        }
+
+        function saveSignaturesToStorage() {
+            try {
+                if (state.savedSignatures.length > 50) {
+                    state.savedSignatures = state.savedSignatures.slice(0, 50);
+                }
+                localStorage.setItem('wx_signature_collection_black', JSON.stringify(state.savedSignatures));
+            } catch (e) {
+                if (state.savedSignatures.length > 10) {
+                    state.savedSignatures = state.savedSignatures.slice(0, Math.floor(state.savedSignatures.length * 0.7));
+                    try {
+                        localStorage.setItem('wx_signature_collection_black', JSON.stringify(state.savedSignatures));
+                    } catch (e2) {
+                        showToast('存储空间不足，请清理旧记录', 'error');
+                    }
+                } else {
+                    showToast('存储空间不足', 'error');
+                }
+            }
+        }
+
+        // ==================== 列表页 ====================
+        function renderSignatureList() {
+            loadSignaturesFromStorage();
+            const listContainer = document.getElementById('signatureList');
+            const emptyState = document.getElementById('emptyState');
+            const totalCount = document.getElementById('totalCount');
+
+            totalCount.textContent = state.savedSignatures.length;
+
+            if (state.savedSignatures.length === 0) {
+                listContainer.innerHTML = '';
+                emptyState.style.display = 'block';
+            } else {
+                emptyState.style.display = 'none';
+                listContainer.innerHTML = state.savedSignatures.map((sig, index) => {
+                    const sizeDesc = sig.penSize <= 3 ? '细笔' : sig.penSize <= 5 ? '中笔' : '粗笔';
+                    return `
+                    <div class="signature-item" onclick="previewSignature('${sig.id}')">
+                        <img class="signature-thumb" src="${sig.dataURL}" alt="签名缩略图" loading="lazy" />
+                        <div class="signature-info">
+                            <div class="signature-date">${sig.date}</div>
+                            <div class="signature-time">${sig.time} · 黑色 · ${sizeDesc}</div>
+                        </div>
+                        <button class="signature-delete" onclick="event.stopPropagation(); deleteSignature('${sig.id}')" title="删除">✕</button>
+                    </div>
+                `}).join('');
+            }
+        }
+
+        function previewSignature(id) {
+            const sig = state.savedSignatures.find(s => s.id === id);
+            if (!sig) return;
+            modalPreviewImg.src = sig.dataURL;
+            const modalTitle = document.querySelector('.modal-title');
+            const modalSubtitle = document.querySelector('.modal-subtitle');
+            const modalActions = document.querySelector('.modal-actions');
+            modalTitle.textContent = '签名详情';
+            modalSubtitle.textContent = `${sig.date} ${sig.time}`;
+            modalActions.innerHTML = `
+                <button class="btn btn-outline" onclick="closeModal()">关闭</button>
+                <button class="btn btn-primary btn-sm" onclick="downloadSignature('${sig.id}')">💾 下载图片 (白底黑字)</button>
+            `;
+            modalOverlay.style.display = 'flex';
+            modalOverlay.dataset.viewingId = id;
+        }
+
+        function downloadSignature(id) {
+            const sig = state.savedSignatures.find(s => s.id === id);
+            if (!sig) return;
+            // 创建下载链接，图片为白色背景的PNG
+            const link = document.createElement('a');
+            link.href = sig.dataURL;
+            link.download = `签名_${sig.date.replace(/\//g, '-')}_${sig.time.replace(/:/g, '-')}.png`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast('图片下载中，可直接插入Word (白底黑字)', 'success');
+        }
+
+        function deleteSignature(id) {
+            if (confirm('确定要删除这条签名记录吗？此操作不可恢复。')) {
+                state.savedSignatures = state.savedSignatures.filter(s => s.id !== id);
+                saveSignaturesToStorage();
+                renderSignatureList();
+                showToast('签名记录已删除');
+            }
+        }
+
+        function exportAllSignatures() {
+            loadSignaturesFromStorage();
+            if (state.savedSignatures.length === 0) {
+                showToast('没有可导出的签名', 'error');
+                return;
+            }
+            state.savedSignatures.forEach((sig, index) => {
+                setTimeout(() => {
+                    const link = document.createElement('a');
+                    link.href = sig.dataURL;
+                    link.download = `签名_${index + 1}_${sig.date.replace(/\//g, '-')}.png`;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                }, index * 300);
+            });
+            showToast(`正在导出 ${state.savedSignatures.length} 条签名 (白底黑字)...`, 'success');
+        }
+
+        // ==================== 页面切换 ====================
+        function goToList() {
+            currentPage = 'list';
+            document.getElementById('page-signature').classList.remove('active');
+            document.getElementById('page-list').classList.add('active');
+            navTitle.textContent = '签名记录';
+            navLeft.innerHTML = '<button class="navbar-back" onclick="goToSignature()"><span class="navbar-back-arrow">←</span> 返回</button>';
+            navRight.style.display = 'none';
+            renderSignatureList();
+            resetModalToSaveMode();
+        }
+
+        function goToSignature() {
+            currentPage = 'signature';
+            document.getElementById('page-list').classList.remove('active');
+            document.getElementById('page-signature').classList.add('active');
+            navTitle.textContent = '电子签名';
+            navLeft.innerHTML = '';
+            navRight.style.display = 'inline-block';
+            navRight.textContent = '📋 记录';
+            modalOverlay.style.display = 'none';
+            resetModalToSaveMode();
+            updateButtons();
+        }
+
+        function resetModalToSaveMode() {
+            const modalTitle = document.querySelector('.modal-title');
+            const modalSubtitle = document.querySelector('.modal-subtitle');
+            const modalActions = document.querySelector('.modal-actions');
+            modalTitle.textContent = '签名预览';
+            modalSubtitle.textContent = '确认保存此签名吗？';
+            modalActions.innerHTML = `
+                <button class="btn btn-outline" onclick="closeModal()">重新签名</button>
+                <button class="btn btn-primary" onclick="confirmSave()">确认保存</button>
+            `;
+            modalOverlay.dataset.viewingId = '';
+        }
+
+        // ==================== Toast ====================
+        function showToast(message, type = '') {
+            if (toastTimer) clearTimeout(toastTimer);
+            toast.textContent = message;
+            toast.className = 'toast ' + type + ' show';
+            toastTimer = setTimeout(() => {
+                toast.classList.remove('show');
+            }, 1800);
+        }
+
+        // ==================== 窗口大小变化处理 ====================
+        let resizeDebounceTimer;
+        window.addEventListener('resize', () => {
+            if (resizeDebounceTimer) clearTimeout(resizeDebounceTimer);
+            resizeDebounceTimer = setTimeout(() => {
+                if (currentPage === 'signature') {
+                    const tempDataURL = canvas.toDataURL('image/png');
+                    initCanvas();
+                    const img = new Image();
+                    img.onload = function() {
+                        ctx.drawImage(img, 0, 0, state.canvasWidth, state.canvasHeight);
+                    };
+                    img.src = tempDataURL;
+                }
+            }, 400);
+        });
+
+        // ==================== 键盘快捷键 ====================
+        window.addEventListener('keydown', function(e) {
+            if (currentPage !== 'signature') return;
+            if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+                e.preventDefault();
+                undoStroke();
+            } else if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+                e.preventDefault();
+                saveSignature();
+            } else if (e.key === 'Escape') {
+                if (modalOverlay.style.display === 'flex') {
+                    closeModal();
+                }
+            }
+        });
+
+        // ==================== 初始化 ====================
+        function init() {
+            initCanvas();
+            loadSignaturesFromStorage();
+            updateButtons();
+            goToSignature();
+            console.log('✅ 电子签名小程序已就绪 - 黑色签字笔模式');
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', init);
+        } else {
+            init();
+        }
+
+        // 导出全局函数
+        window.setPenSize = setPenSize;
+        window.undoStroke = undoStroke;
+        window.clearCanvas = clearCanvas;
+        window.saveSignature = saveSignature;
+        window.confirmSave = confirmSave;
+        window.closeModal = closeModal;
+        window.goToList = goToList;
+        window.goToSignature = goToSignature;
+        window.previewSignature = previewSignature;
+        window.downloadSignature = downloadSignature;
+        window.deleteSignature = deleteSignature;
+        window.exportAllSignatures = exportAllSignatures;
+    </script>
+</body>
+</html>
